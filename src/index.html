@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Blotter Art Studio</title>
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --surface: #ffffff;
+    --surface-2: #ebe8df;
+    --border: rgba(0,0,0,0.12);
+    --border-strong: rgba(0,0,0,0.25);
+    --text: #1c1c1a;
+    --text-muted: #6b6963;
+    --accent: #534ab7;
+    --accent-fg: #eeedfe;
+    --warn-bg: #faeeda;
+    --warn-fg: #854f0b;
+    --ok-bg: #e1f5ee;
+    --ok-fg: #0f6e56;
+    --info-bg: #e6f1fb;
+    --info-fg: #0c447c;
+    --danger-bg: #fcebeb;
+    --danger-fg: #791f1f;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1a; --surface: #242422; --surface-2: #2e2d2a;
+      --border: rgba(255,255,255,0.12); --border-strong: rgba(255,255,255,0.25);
+      --text: #e8e6e0; --text-muted: #9a9890;
+      --accent: #7f77dd; --accent-fg: #1c1c1a;
+      --warn-bg: #4a3414; --warn-fg: #facd95;
+      --ok-bg: #0f3829; --ok-fg: #9fe1cb;
+      --info-bg: #102a48; --info-fg: #b5d4f4;
+      --danger-bg: #3a1414; --danger-fg: #f0a4a4;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  body { display: flex; flex-direction: column; }
+
+  header { padding: 10px 20px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 16px; background: var(--surface); user-select: none; }
+  header h1 { font-size: 15px; font-weight: 500; margin: 0; }
+  header .meta { font-size: 12px; color: var(--text-muted); }
+  header .right { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-muted); }
+  header .pill { padding: 2px 8px; border-radius: 6px; background: var(--info-bg); color: var(--info-fg); font-size: 11px; }
+
+  nav.tabs { display: flex; gap: 0; padding: 0 20px; background: var(--surface); border-bottom: 0.5px solid var(--border); overflow-x: auto; }
+  nav.tabs button { padding: 12px 14px; background: transparent; border: none; border-bottom: 2px solid transparent; font-size: 13px; color: var(--text-muted); cursor: pointer; font-family: inherit; transition: all 0.15s; white-space: nowrap; }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+
+  main { flex: 1; overflow: auto; padding: 20px; }
+  .panel { display: none; max-width: 1280px; margin: 0 auto; }
+  .panel.active { display: block; }
+
+  /* Studio: 3-pane layout */
+  .studio { display: grid; grid-template-columns: 280px 1fr 280px; gap: 16px; align-items: start; }
+  .stage-wrap { background: var(--surface-2); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 640px; gap: 12px; }
+  .stage-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 12px; background: var(--surface); border-radius: 8px; }
+  .stage-toolbar button { padding: 6px 10px; font-size: 12px; background: transparent; border: 0.5px solid transparent; border-radius: 6px; cursor: pointer; color: var(--text-muted); font-family: inherit; }
+  .stage-toolbar button:hover { background: var(--surface-2); color: var(--text); }
+  .stage-toolbar button.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .stage-toolbar .divider { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+  .stage { position: relative; background: white; box-shadow: 0 1px 0 rgba(0,0,0,0.04), 0 0 0 0.5px var(--border); cursor: default; }
+  .stage canvas { display: block; }
+  .stage .overlay-layer { position: absolute; top: 0; left: 0; pointer-events: none; }
+  .stage .crop-layer { position: absolute; top: 0; left: 0; pointer-events: auto; }
+  .stage .text-layer { position: absolute; top: 0; left: 0; pointer-events: none; }
+  .stage .text-layer.editing { pointer-events: auto; }
+
+  .left-panel, .right-panel { display: flex; flex-direction: column; gap: 12px; }
+
+  /* Sidebar cards */
+  .side-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 12px; }
+  .side-card h4 { font-size: 11px; font-weight: 500; margin: 0 0 8px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; justify-content: space-between; align-items: center; }
+  .side-card h4 .badge { color: var(--accent-fg); background: var(--accent); padding: 1px 7px; border-radius: 9px; font-size: 10px; min-width: 18px; text-align: center; letter-spacing: 0; text-transform: none; font-weight: 500; }
+
+  .control-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .control-group:last-child { margin-bottom: 0; }
+  .control-group label { font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; }
+  .control-group label .val { color: var(--text); font-variant-numeric: tabular-nums; font-size: 11px; }
+  .seg { display: flex; gap: 3px; background: var(--surface-2); padding: 2px; border-radius: 6px; }
+  .seg button { flex: 1; padding: 5px 6px; font-size: 11px; background: transparent; border: none; border-radius: 4px; cursor: pointer; color: var(--text-muted); font-family: inherit; }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--surface); color: var(--text); font-weight: 500; box-shadow: 0 1px 0 rgba(0,0,0,0.04); }
+  input[type=range] { width: 100%; }
+  input[type=color] { width: 32px; height: 24px; padding: 0; border: 0.5px solid var(--border-strong); border-radius: 4px; cursor: pointer; background: transparent; }
+  input[type=text], input[type=number], select { width: 100%; padding: 6px 8px; border: 0.5px solid var(--border-strong); border-radius: 6px; font-family: inherit; font-size: 12px; background: var(--surface); color: var(--text); }
+  textarea { width: 100%; padding: 6px 8px; border: 0.5px solid var(--border-strong); border-radius: 6px; font-family: inherit; font-size: 12px; background: var(--surface); color: var(--text); resize: vertical; }
+
+  button.primary { padding: 9px 12px; background: var(--accent); color: var(--accent-fg); border: none; border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; }
+  button.primary:hover { opacity: 0.9; }
+  button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.secondary { padding: 9px 12px; background: var(--surface); color: var(--text); border: 0.5px solid var(--border-strong); border-radius: 7px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  button.secondary:hover { background: var(--surface-2); }
+  button.tertiary { padding: 7px 10px; background: transparent; color: var(--text-muted); border: 0.5px solid var(--border); border-radius: 6px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  button.tertiary:hover { color: var(--text); border-color: var(--border-strong); }
+  button.danger { padding: 7px 10px; background: var(--danger-bg); color: var(--danger-fg); border: none; border-radius: 6px; font-size: 12px; cursor: pointer; font-family: inherit; }
+
+  .uploader { border: 1px dashed var(--border-strong); border-radius: 8px; padding: 14px; text-align: center; font-size: 12px; color: var(--text-muted); cursor: pointer; transition: all 0.15s; }
+  .uploader:hover { background: var(--surface-2); border-color: var(--accent); color: var(--text); }
+  .uploader input { display: none; }
+  .uploader strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
+
+  /* Library */
+  .library-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 320px; overflow-y: auto; padding: 2px; }
+  .library-empty { grid-column: 1 / -1; text-align: center; padding: 20px 8px; font-size: 11px; color: var(--text-muted); }
+  .library-thumb { position: relative; aspect-ratio: 1; background: var(--surface-2); border-radius: 6px; overflow: hidden; cursor: pointer; border: 1.5px solid transparent; transition: all 0.1s; }
+  .library-thumb:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+  .library-thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(83, 74, 183, 0.2); }
+  .library-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .library-thumb .actions { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.1s; }
+  .library-thumb:hover .actions { opacity: 1; }
+  .library-thumb .actions button { width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,0.7); color: white; border: none; font-size: 11px; line-height: 18px; padding: 0; cursor: pointer; }
+  .library-thumb .actions button:hover { background: var(--danger-fg); }
+  .library-thumb .name { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(transparent, rgba(0,0,0,0.7)); color: white; font-size: 9px; padding: 8px 4px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 0.1s; }
+  .library-thumb:hover .name { opacity: 1; }
+  .library-note { font-size: 10px; color: var(--text-muted); text-align: center; margin-top: 6px; font-style: italic; }
+  .library-toolbar { display: flex; gap: 4px; margin-bottom: 6px; }
+  .library-toolbar button { flex: 1; padding: 5px; font-size: 11px; background: var(--surface-2); border: none; border-radius: 5px; cursor: pointer; color: var(--text-muted); font-family: inherit; }
+  .library-toolbar button:hover { color: var(--text); }
+
+  /* Multi-tile selection */
+  .multitile-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; max-height: 200px; overflow-y: auto; padding: 2px; }
+  .multitile-thumb { position: relative; aspect-ratio: 1; background: var(--surface-2); border-radius: 4px; overflow: hidden; cursor: pointer; border: 1.5px solid transparent; }
+  .multitile-thumb.selected { border-color: var(--accent); }
+  .multitile-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .multitile-thumb .order { position: absolute; bottom: 1px; right: 2px; background: var(--accent); color: var(--accent-fg); font-size: 9px; padding: 0 4px; border-radius: 3px; min-width: 14px; text-align: center; }
+
+  /* Text layers list */
+  .text-layers { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+  .text-layer-item { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .text-layer-item.selected { background: var(--accent); color: var(--accent-fg); }
+  .text-layer-item .preview { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .text-layer-item button { background: transparent; border: none; color: inherit; opacity: 0.6; cursor: pointer; padding: 0 4px; font-size: 14px; }
+  .text-layer-item button:hover { opacity: 1; }
+
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 1000; }
+  .toast.show { opacity: 1; }
+
+  /* Other tabs use the existing card styles */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
+  .card h3 { font-size: 14px; font-weight: 500; margin: 0 0 10px; }
+  .card h4 { font-size: 13px; font-weight: 500; margin: 12px 0 6px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card p { font-size: 13px; line-height: 1.55; color: var(--text); margin: 0 0 8px; }
+  .card p.muted { color: var(--text-muted); font-size: 12px; }
+  .card ul { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+  .card ul li { margin-bottom: 2px; }
+  .card .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .step { display: flex; gap: 10px; padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+  .step:last-child { border-bottom: none; }
+  .step .num { font-size: 11px; font-weight: 500; width: 22px; height: 22px; border-radius: 50%; background: var(--info-bg); color: var(--info-fg); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .step .body { font-size: 13px; color: var(--text); line-height: 1.55; flex: 1; }
+  .step .body em { color: var(--text-muted); font-style: normal; }
+  dl.kv { display: grid; grid-template-columns: 200px 1fr; gap: 6px 16px; font-size: 13px; margin: 0; }
+  dl.kv dt { color: var(--text-muted); }
+  dl.kv dd { margin: 0; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .pill.info { background: var(--info-bg); color: var(--info-fg); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger-fg); }
+  a { color: var(--info-fg); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 3px; }
+  hr { border: none; border-top: 0.5px solid var(--border); margin: 12px 0; }
+
+  /* Wizard styles (preserved from earlier versions) */
+  .wizard { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+  .wizard-nav { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; padding: 8px; position: sticky; top: 20px; }
+  .wizard-nav button { text-align: left; padding: 8px 12px; background: transparent; border: none; border-radius: 6px; font-size: 13px; color: var(--text-muted); cursor: pointer; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+  .wizard-nav button:hover { background: var(--surface-2); color: var(--text); }
+  .wizard-nav button.active { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
+  .wizard-step { display: none; }
+  .wizard-step.active { display: block; }
+  .wizard-step h2 { font-size: 18px; font-weight: 500; margin: 0 0 8px; }
+  .wizard-step .nav-row { display: flex; justify-content: space-between; margin-top: 16px; }
+  .checklist { list-style: none; padding: 0; margin: 0; }
+  .checklist li { padding: 10px 12px; background: var(--surface-2); border-radius: 8px; margin-bottom: 6px; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+  .checklist li.done { background: var(--ok-bg); color: var(--ok-fg); }
+  .checklist li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-muted); flex-shrink: 0; margin-top: 2px; }
+  .checklist li.done::before { content: "✓"; background: var(--ok-fg); color: var(--ok-bg); border-color: var(--ok-fg); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; }
+  .profile-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding: 4px; }
+  .profile-item { padding: 8px 12px; background: var(--surface-2); border-radius: 6px; font-size: 12px; font-family: var(--mono); display: flex; justify-content: space-between; gap: 8px; }
+  .profile-item.match { background: var(--ok-bg); color: var(--ok-fg); }
+  .profile-search { width: 100%; padding: 8px 12px; border: 0.5px solid var(--border-strong); border-radius: 8px; font-family: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
+  .test-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .test-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 12px; cursor: pointer; transition: all 0.15s; }
+  .test-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .test-card .preview { width: 100%; aspect-ratio: 1; background: white; border-radius: 6px; box-shadow: 0 0 0 0.5px var(--border); margin-bottom: 10px; overflow: hidden; }
+  .test-card .preview canvas { display: block; width: 100%; height: 100%; }
+  .test-card h4 { font-size: 13px; font-weight: 500; margin: 0 0 4px; color: var(--text); text-transform: none; letter-spacing: 0; }
+  .test-card p { font-size: 11px; color: var(--text-muted); margin: 0; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Blotter Art Studio</h1>
+    <span class="meta">8 × 8 default · 30×30 = 900 tabs · A6/A7/A9 card presets</span>
+    <div class="right">
+      <span class="pill" id="platform-pill">…</span>
+      <span>v1.5.0</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" data-tab="studio">Studio</button>
+    <button data-tab="batch">Batch</button>
+    <button data-tab="testpatterns">Test patterns</button>
+    <button data-tab="wizard">Setup wizard</button>
+    <button data-tab="profiles">ICC profiles</button>
+    <button data-tab="paper">Paper &amp; ink</button>
+    <button data-tab="print">Driver settings</button>
+    <button data-tab="rules">Design rules</button>
+  </nav>
+
+  <main>
+    <!-- ============ STUDIO ============ -->
+    <section class="panel active" id="panel-studio">
+      <div class="studio">
+        <!-- LEFT PANEL: Library + Multi-tile -->
+        <div class="left-panel">
+          <div class="side-card">
+            <h4>Library <span class="badge" id="lib-count">0</span></h4>
+            <label class="uploader" for="art-upload">
+              <strong>Drop or click to upload</strong>
+              Multiple files supported
+              <input id="art-upload" type="file" accept="image/*" multiple />
+            </label>
+            <div style="margin-top: 8px;"></div>
+            <div class="library-toolbar">
+              <button id="lib-clear">Clear all</button>
+            </div>
+            <div class="library-grid" id="lib-grid">
+              <div class="library-empty">No images yet</div>
+            </div>
+            <div class="library-note">Session-only · cleared on app close</div>
+          </div>
+
+          <div class="side-card" id="multitile-card" style="display:none;">
+            <h4>Multi-tile selection <span class="badge" id="multitile-count">0</span></h4>
+            <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">Click images in order. They'll cycle through the tile grid.</p>
+            <div class="multitile-grid" id="multitile-grid"></div>
+          </div>
+        </div>
+
+        <!-- CENTER: Stage with toolbar -->
+        <div class="stage-wrap">
+          <div class="stage-toolbar">
+            <button id="tool-select" class="active" title="Select / move (V)">Select</button>
+            <button id="tool-crop" title="Crop with 1:1 guides (C)">Crop 1:1</button>
+            <button id="tool-text" title="Add text (T)">Add text</button>
+            <div class="divider"></div>
+            <button id="frame-fit" title="Fit image inside square">Fit</button>
+            <button id="frame-fill" title="Fill square (may crop)">Fill</button>
+            <div class="divider"></div>
+            <button id="overlay-grid" class="active">Grid</button>
+            <button id="overlay-safe">Safe zone</button>
+          </div>
+          <div class="stage" id="stage">
+            <canvas id="art-canvas" width="540" height="540"></canvas>
+            <canvas id="overlay-canvas" class="overlay-layer" width="540" height="540"></canvas>
+            <canvas id="text-canvas" class="text-layer" width="540" height="540"></canvas>
+            <canvas id="crop-canvas" class="crop-layer" width="540" height="540" style="display:none;"></canvas>
+          </div>
+          <div id="crop-controls" style="display:none;">
+            <button class="primary" id="crop-confirm">Apply crop</button>
+            <button class="secondary" id="crop-cancel">Cancel</button>
+            <button class="tertiary" id="crop-reset">Reset to fit</button>
+          </div>
+        </div>
+
+        <!-- RIGHT PANEL: Settings + Text + Export -->
+        <div class="right-panel">
+          <div class="side-card">
+            <h4>Print sheet</h4>
+            <select id="paper-size"></select>
+            <p style="font-size: 11px; color: var(--text-muted); margin: 6px 0 0;" id="paper-info"></p>
+          </div>
+
+          <div class="side-card">
+            <h4>Composition</h4>
+            <div class="control-group">
+              <label>Tile mode</label>
+              <div class="seg" id="seg-mode">
+                <button class="active" data-mode="single">Single</button>
+                <button data-mode="repeat3">3×3</button>
+                <button data-mode="repeat6">6×6</button>
+                <button data-mode="multitile">Multi</button>
+              </div>
+            </div>
+            <div class="control-group" id="multitile-grid-group" style="display:none;">
+              <label>Grid layout <span class="val" id="multitile-grid-val">3×3</span></label>
+              <div class="seg" id="seg-multitile-grid">
+                <button class="active" data-grid="3x3">3×3</button>
+                <button data-grid="4x4">4×4</button>
+                <button data-grid="5x5">5×5</button>
+                <button data-grid="5x6">5×6</button>
+                <button data-grid="6x6">6×6</button>
+              </div>
+            </div>
+            <div class="control-group">
+              <label>Frame fill <span class="val" id="frame-fill-val">color</span></label>
+              <div class="seg" id="seg-frame-fill">
+                <button class="active" data-fill="color">Color</button>
+                <button data-fill="mirror">Mirror</button>
+                <button data-fill="extend">Extend</button>
+                <button data-fill="blur">Blur</button>
+              </div>
+              <input type="color" id="frame-color" value="#ffffff" style="margin-top: 4px;" />
+            </div>
+            <div class="control-group">
+              <label>Saturation boost <span class="val" id="sat-val">+15%</span></label>
+              <input type="range" id="sat" min="0" max="40" step="5" value="15" />
+            </div>
+            <div class="control-group">
+              <label>Soft proof</label>
+              <div class="seg" id="seg-proof">
+                <button class="active" data-proof="off">Off</button>
+                <button data-proof="cmyk">CMYK</button>
+                <button data-proof="warn">Warn</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-card" id="text-controls" style="display:none;">
+            <h4>Text layer <span class="badge" id="text-count">0</span></h4>
+            <div class="text-layers" id="text-layer-list"></div>
+            <hr style="margin: 8px 0;">
+            <div id="text-editor" style="display:none;">
+              <div class="control-group">
+                <label>Text</label>
+                <textarea id="text-content" rows="2" placeholder="Type here..."></textarea>
+              </div>
+              <div class="control-group">
+                <label>Font</label>
+                <select id="text-font"></select>
+              </div>
+              <div class="control-group">
+                <label>Size <span class="val" id="text-size-val">48 px</span></label>
+                <input type="range" id="text-size" min="12" max="200" value="48" />
+              </div>
+              <div class="control-group">
+                <label>Color &amp; stroke</label>
+                <div style="display: flex; gap: 4px; align-items: center;">
+                  <input type="color" id="text-color" value="#000000" />
+                  <input type="color" id="text-stroke-color" value="#ffffff" title="Stroke color" />
+                  <input type="number" id="text-stroke-width" value="0" min="0" max="20" step="0.5" style="width: 60px;" title="Stroke width" />
+                </div>
+              </div>
+              <div class="control-group">
+                <label>Rotation <span class="val" id="text-rot-val">0°</span></label>
+                <input type="range" id="text-rotation" min="-180" max="180" value="0" />
+              </div>
+              <div class="control-group">
+                <label>Opacity <span class="val" id="text-op-val">100%</span></label>
+                <input type="range" id="text-opacity" min="10" max="100" value="100" />
+              </div>
+              <button class="tertiary" id="install-fonts" style="width: 100%; margin-top: 6px;">+ Install custom font…</button>
+            </div>
+          </div>
+
+          <div class="side-card">
+            <h4>Export</h4>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <button class="primary" id="export-png">Export PNG (300 DPI)</button>
+              <button class="secondary" id="export-pdf">Export print sheet PDF</button>
+              <button class="secondary" id="direct-print">Direct print →</button>
+              <button class="tertiary" id="export-profile">📄 Export photo profile</button>
+            </div>
+          </div>
+
+          <div class="side-card">
+            <h4>Project</h4>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+              <button class="tertiary" id="save-project">Save</button>
+              <button class="tertiary" id="load-project">Load</button>
+            </div>
+            <button class="tertiary" id="reset" style="width: 100%; margin-top: 6px;">Reset all</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ BATCH ============ -->
+    <section class="panel" id="panel-batch">
+      <div class="card">
+        <h3>Batch export</h3>
+        <p>Apply your current Studio settings to every image in the library. Outputs print-ready PNGs at the configured paper size to a chosen folder.</p>
+        <p class="muted">Settings used: tile mode, frame fill, saturation, paper sheet. Multi-tile mode runs as single per image.</p>
+      </div>
+      <div class="card">
+        <h3>Library</h3>
+        <p>Will process <strong id="batch-lib-count">0</strong> image(s).</p>
+      </div>
+      <div class="card">
+        <h3>Output folder</h3>
+        <div style="display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center;">
+          <button class="secondary" id="batch-pick-output">Choose…</button>
+          <span id="batch-output-display" class="muted" style="font-size: 12px; font-family: var(--mono); word-break: break-all;">No folder selected</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Process</h3>
+        <p style="font-size: 12px; color: var(--text-muted);">Current settings: <code id="batch-settings-summary">—</code></p>
+        <div class="actions">
+          <button class="primary" id="batch-run" disabled>Process all</button>
+          <button class="secondary" id="batch-cancel" disabled>Cancel</button>
+        </div>
+        <div id="batch-progress-wrap" style="margin-top: 12px; display: none;">
+          <div style="background: var(--surface-2); height: 8px; border-radius: 4px; overflow: hidden;">
+            <div id="batch-progress" style="background: var(--accent); height: 100%; width: 0%; transition: width 0.2s;"></div>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;" id="batch-status">Ready</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TEST PATTERNS ============ -->
+    <section class="panel" id="panel-testpatterns">
+      <div class="card">
+        <h3>Why print these first</h3>
+        <p>Pre-perforated blotter sheets cost $5–$15 each. Print one regular sheet of cardstock testing first to catch alignment, ink density, and color issues before the expensive paper goes through.</p>
+      </div>
+      <div class="test-grid">
+        <div class="test-card" data-test="alignment">
+          <div class="preview"><canvas id="prev-alignment" width="200" height="200"></canvas></div>
+          <h4>Alignment grid</h4>
+          <p>30×30 grid with crosshairs and registration marks.</p>
+        </div>
+        <div class="test-card" data-test="density">
+          <div class="preview"><canvas id="prev-density" width="200" height="200"></canvas></div>
+          <h4>Ink density swatches</h4>
+          <p>CMYK + RGB at 25/50/75/100%.</p>
+        </div>
+        <div class="test-card" data-test="lines">
+          <div class="preview"><canvas id="prev-lines" width="200" height="200"></canvas></div>
+          <h4>Line weight test</h4>
+          <p>0.25pt → 4pt strokes.</p>
+        </div>
+        <div class="test-card" data-test="text">
+          <div class="preview"><canvas id="prev-text" width="200" height="200"></canvas></div>
+          <h4>Text legibility</h4>
+          <p>4pt → 18pt at multiple weights.</p>
+        </div>
+        <div class="test-card" data-test="bleed">
+          <div class="preview"><canvas id="prev-bleed" width="200" height="200"></canvas></div>
+          <h4>Edge bleed test</h4>
+          <p>Hard color blocks tile-to-tile.</p>
+        </div>
+        <div class="test-card" data-test="full">
+          <div class="preview"><canvas id="prev-full" width="200" height="200"></canvas></div>
+          <h4>Full diagnostic</h4>
+          <p>9-up combined sheet.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WIZARD ============ -->
+    <section class="panel" id="panel-wizard">
+      <div class="wizard">
+        <nav class="wizard-nav">
+          <button class="active" data-step="0">Welcome</button>
+          <button data-step="1">Find printer</button>
+          <button data-step="2">Driver settings</button>
+          <button data-step="3">Save preset</button>
+          <button data-step="4">Test print</button>
+          <button data-step="5">Done</button>
+        </nav>
+        <div class="wizard-content">
+          <div class="wizard-step active" data-step="0">
+            <div class="card">
+              <h2>Welcome to setup</h2>
+              <p>Configures your Epson EcoTank ET-8550 for blotter art printing. One-time process — once you save the preset, you can print blotter art with two clicks forever after.</p>
+              <div class="nav-row"><span></span><button class="primary" data-wiz-next>Begin →</button></div>
+            </div>
+          </div>
+          <div class="wizard-step" data-step="1">
+            <div class="card">
+              <h2>Find your printer</h2>
+              <div id="printer-detect-result" style="margin: 12px 0;">
+                <button class="secondary" id="detect-printers-btn">Scan for printers</button>
+              </div>
+              <button class="secondary" id="open-control-panel">Open Devices and Printers</button>
+              <div class="nav-row"><button class="secondary" data-wiz-prev>← Back</button><button class="primary" data-wiz-next>Next →</button></div>
+            </div>
+          </div>
+          <div class="wizard-step" data-step="2">
+            <div class="card">
+              <h2>Driver settings</h2>
+              <button class="primary" id="open-prefs-btn">Open Epson preferences</button>
+              <h4>Main tab</h4>
+              <ul class="checklist" id="checklist-main">
+                <li data-check>Paper Source: <strong>Rear Paper Feed Slot</strong></li>
+                <li data-check>Paper Type: <strong>Ultra Premium Presentation Matte</strong> or <strong>Velvet Fine Art</strong></li>
+                <li data-check>Quality: <strong>Best</strong> or <strong>Max Quality</strong></li>
+                <li data-check>Borderless: <strong>OFF</strong> for native, <strong>ON</strong> for oversized sheets</li>
+              </ul>
+              <h4>More Options</h4>
+              <ul class="checklist">
+                <li data-check>Color Correction: <strong>Off</strong> if using ICC profiles</li>
+                <li data-check>Mirror Image: <strong>OFF</strong></li>
+              </ul>
+              <h4>Maintenance / Extended</h4>
+              <ul class="checklist">
+                <li data-check>Thick Paper: <strong>ON</strong></li>
+                <li data-check>Bidirectional: <strong>OFF</strong></li>
+                <li data-check>Platen Gap: <strong>Wider</strong> if shown</li>
+              </ul>
+              <div class="nav-row"><button class="secondary" data-wiz-prev>← Back</button><button class="primary" data-wiz-next>Settings configured →</button></div>
+            </div>
+          </div>
+          <div class="wizard-step" data-step="3">
+            <div class="card">
+              <h2>Save the preset</h2>
+              <div class="step"><div class="num">1</div><div class="body">In the Epson preferences dialog, find <strong>Printing Presets</strong> on the left of the Main tab.</div></div>
+              <div class="step"><div class="num">2</div><div class="body">Click <strong>Add/Remove Presets</strong>.</div></div>
+              <div class="step"><div class="num">3</div><div class="body">Name it <code>Blotter Art - ET-8550</code> and click Save.</div></div>
+              <div class="nav-row"><button class="secondary" data-wiz-prev>← Back</button><button class="primary" data-wiz-next>Preset saved →</button></div>
+            </div>
+          </div>
+          <div class="wizard-step" data-step="4">
+            <div class="card">
+              <h2>Test print</h2>
+              <button class="primary" id="wiz-print-test">Generate alignment test</button>
+              <div class="nav-row"><button class="secondary" data-wiz-prev>← Back</button><button class="primary" data-wiz-next>Test print looks good →</button></div>
+            </div>
+          </div>
+          <div class="wizard-step" data-step="5">
+            <div class="card">
+              <h2>Setup complete</h2>
+              <p>You're ready. Every print is two steps: export from Studio → select your preset in the print dialog.</p>
+              <button class="primary" data-link-tab="studio">Go to Studio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ICC PROFILES ============ -->
+    <section class="panel" id="panel-profiles">
+      <div class="card">
+        <h3>Currently installed</h3>
+        <p class="muted" id="icc-platform-msg">Checking…</p>
+        <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+          <input type="text" class="profile-search" id="icc-search" placeholder="Search profiles" />
+          <button class="secondary" id="icc-refresh">Refresh</button>
+        </div>
+        <div class="profile-list" id="icc-list"><div class="profile-item">Loading…</div></div>
+        <div class="actions">
+          <button class="secondary" id="icc-install-btn">Install profile…</button>
+          <button class="secondary" id="icc-open-folder">Open folder</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Free profile sources</h3>
+        <ul>
+          <li><a href="#" data-ext="https://www.redrivercatalog.com/profiles/epson-ecotank-photo-et-8500-8550-color-icc-printer-profiles.html">Red River Paper</a> — full ET-8550 set, free</li>
+          <li><a href="#" data-ext="https://www.hahnemuehle.com/en/digital-fineart/icc-profile/download-center.html">Hahnemühle</a> — for William Turner and others</li>
+          <li><a href="#" data-ext="https://www.cansoninfinity.com/en/icc-profiles">Canson Infinity</a> — for Arches Aquarelle Rag</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ PAPER & INK ============ -->
+    <section class="panel" id="panel-paper">
+      <div class="card">
+        <h3>Reality check</h3>
+        <p>True vintage blotter was offset-printed on thin (~150–250gsm) absorbent paper. Inkjet on 300gsm cotton can mimic the vibe but won't match that exact soak. You're making fine art on perforated paper.</p>
+      </div>
+      <div class="card">
+        <h3>Paper thickness for ET-8550</h3>
+        <dl class="kv">
+          <dt><span class="pill ok">Sweet spot</span></dt><dd>300–350gsm</dd>
+          <dt><span class="pill ok">Good</span></dt><dd>250–300gsm</dd>
+          <dt><span class="pill warn">Borderline</span></dt><dd>500gsm+</dd>
+          <dt><span class="pill danger">Don't</span></dt><dd>700gsm+ (head strike risk)</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h3>Recommended papers</h3>
+        <ul>
+          <li><strong>Hahnemühle William Turner 310gsm</strong> — textured, ink spreads beautifully</li>
+          <li><strong>Canson Arches Aquarelle Rag 310gsm</strong> — watercolor feel</li>
+          <li><strong>Red River Artistico Matte 300gsm</strong> — controlled bleed, easier to dial in</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ DRIVER SETTINGS ============ -->
+    <section class="panel" id="panel-print">
+      <div class="card">
+        <h3>Custom paper sizes</h3>
+        <p>Installs system-wide Windows forms for the two common blotter dimensions. After install, both appear in every app's Paper Size dropdown.</p>
+        <div class="actions">
+          <button class="primary" id="install-paper-form-7-25">Install 7.25" form</button>
+          <button class="secondary" id="install-paper-form-7-5">Install 7.5" form</button>
+          <button class="tertiary" id="open-resources-folder">Open scripts folder</button>
+        </div>
+        <p class="muted" style="margin-top: 8px;">Both require admin elevation. The PowerShell window will prompt for confirmation.</p>
+      </div>
+      <div class="card">
+        <h3>Recommended driver settings</h3>
+        <dl class="kv">
+          <dt>Paper Source</dt><dd>Rear paper feeder</dd>
+          <dt>Paper Type</dt><dd>Ultra Premium Presentation Matte or Velvet Fine Art</dd>
+          <dt>Quality</dt><dd>Best / Max Quality</dd>
+          <dt>Color Mode</dt><dd>Off if ICC active; otherwise EPSON Standard sRGB</dd>
+          <dt>Thick Paper</dt><dd>ON in driver and on printer panel</dd>
+          <dt>Bidirectional</dt><dd>OFF</dd>
+          <dt>Borderless</dt><dd>OFF for native, ON for 8×10/11×17/A3+</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ============ DESIGN RULES ============ -->
+    <section class="panel" id="panel-rules">
+      <div class="card">
+        <h3>Composition checklist</h3>
+        <div class="step"><div class="num">1</div><div class="body">Design at <strong>2400 × 2400 px</strong> for 8×8 art at 300 DPI on the default sheet (7.5" print zone).</div></div>
+        <div class="step"><div class="num">2</div><div class="body">Keep critical detail inside a <strong>5% safe zone</strong> from each tab perforation.</div></div>
+        <div class="step"><div class="num">3</div><div class="body">For per-tab designs: each tile is ~72 × 72 px. Lines below ~3 px disappear.</div></div>
+        <div class="step"><div class="num">4</div><div class="body">Boost saturation 10–15% to compensate for ink dot-gain on absorbent paper.</div></div>
+        <div class="step"><div class="num">5</div><div class="body">Avoid 100% pure black — use rich black mixes or muted darks.</div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./jspdf.umd.min.js"></script>
+  <script src="./test-patterns.js"></script>
+  <script src="./softproof.js"></script>
+  <script src="./library.js"></script>
+  <script src="./paper-sizes.js"></script>
+  <script src="./fonts.js"></script>
+  <script src="./export-profile.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
